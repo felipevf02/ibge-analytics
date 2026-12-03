@@ -7,6 +7,8 @@ name = "ibge-analytics"
 version = "0.1.0"
 description = "Ingestão e análise de dados públicos sobre empresas, indústria e agro do Brasil."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 
 [tool.setuptools.packages.find]

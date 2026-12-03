@@ -77,3 +77,7 @@ Camadas futuras: `ingestion/` (extração para raw), `transform/` (limpeza), `in
 ## Segredos
 
 O `.env` nunca é versionado. Use `.env.example` como modelo.
+
+## Licença
+
+[MIT](LICENSE)
