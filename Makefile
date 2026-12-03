@@ -1,0 +1,33 @@
+VENV ?= $(HOME)/.venvs/ibge-analytics
+PY ?= $(VENV)/bin/python
+
+.PHONY: setup lint format typecheck test check dashboard ingest-pam
+
+setup:
+	python3 -m venv $(VENV)
+	$(PY) -m pip install --upgrade pip
+	$(PY) -m pip install -r requirements-dev.txt
+	$(PY) -m pip install -e .
+	$(PY) -m pre_commit install
+
+lint:
+	$(PY) -m ruff check .
+	$(PY) -m ruff format --check .
+
+format:
+	$(PY) -m ruff check --fix .
+	$(PY) -m ruff format .
+
+typecheck:
+	$(PY) -m mypy src
+
+test:
+	$(PY) -m pytest -m "not integration"
+
+check: lint typecheck test
+
+dashboard:
+	$(PY) -m streamlit run src/ibge_analytics/dashboard/app.py
+
+ingest-pam:
+	$(PY) -m ibge_analytics.ingestion.pam

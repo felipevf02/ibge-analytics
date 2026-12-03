@@ -1,0 +1,10 @@
+httpx==0.29.0
+tenacity==9.2.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+pandas==3.1.2
+pyarrow==26.0.1
+SQLAlchemy==2.1.9
+psycopg[binary]==3.3.9
+streamlit==1.68.0
+plotly==7.2.0
