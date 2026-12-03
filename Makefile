@@ -1,7 +1,7 @@
 VENV ?= $(HOME)/.venvs/ibge-analytics
 PY ?= $(VENV)/bin/python
 
-.PHONY: setup lint format typecheck test check dashboard ingest-pam
+.PHONY: setup lint format typecheck test check dashboard ingest-pam ingest-pimpf ingest-monthly
 
 setup:
 	python3 -m venv $(VENV)
@@ -31,3 +31,12 @@ dashboard:
 
 ingest-pam:
 	$(PY) -m ibge_analytics.ingestion.pam
+
+ingest-pimpf:
+	$(PY) -m ibge_analytics.ingestion.pimpf
+
+ingest-monthly:
+	@status=0; \
+	$(PY) -m ibge_analytics.ingestion.pam --last-years 3 || status=1; \
+	$(PY) -m ibge_analytics.ingestion.pimpf --last-years 2 || status=1; \
+	exit $$status

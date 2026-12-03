@@ -22,6 +22,9 @@ data/*
 reports/*
 !reports/.gitkeep
 
+# Logs do job de ingestão
+logs/
+
 # Notebooks
 .ipynb_checkpoints/
 

@@ -47,9 +47,41 @@ dentro do WSL.
 | `make dashboard` | abre o dashboard Streamlit |
 | `make ingest-pam` | baixa a PAM (IBGE, tabela 5457) de 1994 a 2025 por UF e grava no PostgreSQL |
 
+| `make ingest-pimpf` | baixa a PIM-PF (IBGE, tabelas 8888 e 8887) de 2002 até o ano corrente e grava no PostgreSQL |
+
 Para testar sem banco e por um período menor:
 `python -m ibge_analytics.ingestion.pam --start 2023 --end 2023 --no-load`.
-Dados de 1994 em diante, porque antes disso o valor da produção está em outras moedas.
+A PAM começa em 1994, porque antes disso o valor da produção está em outras moedas.
+
+### Atualização mensal automática
+
+`make ingest-monthly` recarrega uma janela móvel (PAM: 3 últimos anos; PIM-PF: 2 últimos), o que
+traz os dados novos e absorve as revisões do IBGE sem baixar todo o histórico. Para rodar sozinho,
+registre a tarefa no Agendador de Tarefas do Windows (PowerShell, na raiz do projeto):
+
+```powershell
+.\scripts\agendar-ingestao.ps1            # dia 15 às 09:00; use -Dia e -Hora para mudar
+```
+
+A tarefa executa `scripts/ingestao-mensal.sh` dentro do WSL e escreve em `logs/ingestao.log`. Se o
+PC estiver desligado no horário, o Windows roda a tarefa assim que ligar. O Docker Desktop precisa
+estar no ar (o banco sobe com ele). Para testar na hora: `Start-ScheduledTask -TaskName
+ibge-analytics-ingestao-mensal`. Para remover: `Unregister-ScheduledTask -TaskName
+ibge-analytics-ingestao-mensal -Confirm:$false`.
+
+Para recarregar o histórico completo, use `make ingest-pam ingest-pimpf`.
+
+### Tabelas no banco (schema `ibge_analytics`)
+
+| Tabela | Conteúdo | Grão |
+|---|---|---|
+| `pam_lavouras` | área, produção, rendimento e valor das lavouras | UF/Região/Brasil × produto × ano |
+| `pimpf_producao_industrial` | índice (base 2022=100) e variações da produção física industrial | território × atividade/categoria × mês |
+
+Na PIM-PF o recorte `atividades` (Brasil, Nordeste e 17 UFs) vem da tabela 8888 e o recorte
+`categorias` (grandes categorias econômicas, só Brasil) da 8887. O marcador `-` do SIDRA vira
+nulo (território ou atividade não coberto), e não zero. Cada carga substitui o intervalo de meses
+baixado, o que absorve as revisões que o IBGE faz nos meses recentes.
 
 ## Estrutura
 
