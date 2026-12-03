@@ -53,23 +53,31 @@ Para testar sem banco e por um período menor:
 `python -m ibge_analytics.ingestion.pam --start 2023 --end 2023 --no-load`.
 A PAM começa em 1994, porque antes disso o valor da produção está em outras moedas.
 
-### Atualização mensal automática
+### Atualização automática
 
-`make ingest-monthly` recarrega uma janela móvel (PAM: 3 últimos anos; PIM-PF: 2 últimos), o que
-traz os dados novos e absorve as revisões do IBGE sem baixar todo o histórico. Para rodar sozinho,
-registre a tarefa no Agendador de Tarefas do Windows (PowerShell, na raiz do projeto):
+Duas tarefas recarregam uma janela móvel, o que traz os dados novos e absorve revisões sem baixar
+todo o histórico:
+
+| Tarefa | Alvo do make | O que atualiza | Quando |
+|---|---|---|---|
+| `ibge-analytics-ingestao-mensal` | `make ingest-monthly` | PAM (3 últimos anos), PIM-PF e BCB SGS (2 últimos) | dia 15, 09:00 |
+| `ibge-analytics-ingestao-semanal` | `make ingest-weekly` | Boletim Focus (2 últimos anos) | segunda-feira, 10:00 |
+
+O Focus é divulgado às segundas-feiras, e a janela de 2 anos garante que as pesquisas de dezembro
+não se percam quando a execução de janeiro cai em outro ano. Para registrar as tarefas no Agendador
+de Tarefas do Windows (PowerShell, na raiz do projeto):
 
 ```powershell
-.\scripts\agendar-ingestao.ps1            # dia 15 às 09:00; use -Dia e -Hora para mudar
+.\scripts\agendar-ingestao.ps1     # -DiaDoMes, -HoraMensal, -DiaDaSemana e -HoraSemanal mudam a agenda
 ```
 
-A tarefa executa `scripts/ingestao-mensal.sh` dentro do WSL e escreve em `logs/ingestao.log`. Se o
+Cada tarefa executa `scripts/ingestao.sh <alvo>` dentro do WSL e escreve em `logs/<alvo>.log`. Se o
 PC estiver desligado no horário, o Windows roda a tarefa assim que ligar. O Docker Desktop precisa
 estar no ar (o banco sobe com ele). Para testar na hora: `Start-ScheduledTask -TaskName
-ibge-analytics-ingestao-mensal`. Para remover: `Unregister-ScheduledTask -TaskName
-ibge-analytics-ingestao-mensal -Confirm:$false`.
+ibge-analytics-ingestao-semanal`. Para remover: `Unregister-ScheduledTask -TaskName
+<nome> -Confirm:$false`.
 
-Para recarregar o histórico completo, use `make ingest-pam ingest-pimpf`.
+Para recarregar o histórico completo, use `make ingest-pam ingest-pimpf ingest-bcb ingest-focus`.
 
 ### Tabelas no banco (schema `ibge_analytics`)
 
@@ -77,6 +85,30 @@ Para recarregar o histórico completo, use `make ingest-pam ingest-pimpf`.
 |---|---|---|
 | `pam_lavouras` | área, produção, rendimento e valor das lavouras | UF/Região/Brasil × produto × ano |
 | `pimpf_producao_industrial` | índice (base 2022=100) e variações da produção física industrial | território × atividade/categoria × mês |
+| `bcb_sgs` | séries do Banco Central (formato longo: série, data, valor) | série × data (diária ou mensal) |
+| `bcb_focus` | expectativas de mercado do Boletim Focus (mediana, média, mín., máx.) | recorte × indicador × data da pesquisa × período projetado |
+
+**Banco Central (SGS).** O catálogo fica em `transform/bcb.py` e é fácil de estender (código da
+série, nome, periodicidade e unidade): Meta Selic (432), Selic over (11), Selic acumulada no mês
+(4390), IPCA mensal (433), IGP-M mensal (189), dólar venda (1) e IBC-Br com e sem ajuste sazonal
+(24364 e 24363). Os dados começam em 1995, o primeiro ano completo em Real. O SGS limita séries
+diárias a 10 anos por consulta, então a ingestão divide o período em blocos. A Meta Selic inclui as
+datas até a próxima reunião do Copom, por isso pode ter datas posteriores a hoje. Consulta de
+exemplo: `SELECT data, valor FROM bcb_sgs WHERE serie_codigo = 432 ORDER BY data DESC LIMIT 5;`.
+
+**Boletim Focus (Olinda, serviço Expectativas).** Quatro recortes na mesma tabela `bcb_focus`:
+`anual` (PIB total, agropecuária, indústria e serviços; IPCA e componentes; Selic; câmbio; balança
+comercial; contas públicas e outros, até 10 anos à frente), `mensal` (IPCA e componentes, IGP-M,
+câmbio, desocupação), `trimestral` (PIB total, IPCA e câmbio) e `selic` (por reunião do Copom, ex.:
+`R7/2028`). A pesquisa é diária e o histórico começa em 1999 (anual), 2000 (mensal), 2001
+(trimestral) e 2004 (Selic). `data` é o dia da pesquisa e `data_referencia` o período projetado
+(`2026`, `11/2028`, `4/2026` ou `R7/2028`); `indicador_detalhe` é vazio quando não se aplica. A
+`base_calculo` é a janela de respostas usada nas estatísticas: a ingestão carrega por padrão a
+base 0, que tem mais respondentes (janela mais longa); `--base-calculo 1` carrega a outra. Cada
+carga baixa um ano por vez (o Olinda trunca respostas acima de 100 mil linhas, e o cliente
+recusa resposta nesse limite). Consulta de exemplo, a mediana do IPCA de 2026 ao longo do tempo:
+`SELECT data, mediana FROM bcb_focus WHERE recorte='anual' AND indicador='IPCA' AND
+data_referencia='2026' AND base_calculo=0 ORDER BY data;`.
 
 Na PIM-PF o recorte `atividades` (Brasil, Nordeste e 17 UFs) vem da tabela 8888 e o recorte
 `categorias` (grandes categorias econômicas, só Brasil) da 8887. O marcador `-` do SIDRA vira
