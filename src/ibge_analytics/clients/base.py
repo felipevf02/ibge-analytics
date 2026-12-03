@@ -16,10 +16,14 @@ logger = logging.getLogger(__name__)
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
+class InvalidResponseError(Exception):
+    """Resposta 2xx cujo corpo não é JSON (ex.: página de erro de um gateway)."""
+
+
 def _is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         return exc.response.status_code in _RETRYABLE_STATUS
-    return isinstance(exc, httpx.TransportError)
+    return isinstance(exc, httpx.TransportError | InvalidResponseError)
 
 
 class BaseClient:
@@ -44,7 +48,10 @@ class BaseClient:
         def _request() -> Any:
             response = self._client.get(path, params=params)
             response.raise_for_status()
-            return response.json()
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise InvalidResponseError(f"corpo não é JSON em {path}") from exc
 
         return _request()
 
